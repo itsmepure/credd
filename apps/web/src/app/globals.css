@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Midnight Ledger — design tokens */
+:root {
+  --background: #0b1020;
+  --background-secondary: #12182b;
+  --background-tertiary: #182033;
+  --surface-1: #111728;
+  --surface-2: #151d31;
+  --surface-3: #1b2440;
+  --border-subtle: #24304a;
+  --border-default: #2f3c5a;
+  --text-primary: #f3f7ff;
+  --text-secondary: #b6c2d9;
+  --text-muted: #7f8ca8;
+  --accent-primary: #3b82f6;
+  --accent-primary-hover: #60a5fa;
+  --accent-cyan: #06b6d4;
+  --status-success: #4ade80;
+  --status-warning: #fbbf24;
+  --status-danger: #fb7185;
+  --status-info: #38bdf8;
+  --radius-card: 16px;
+  --radius-input: 12px;
+  --radius-button: 10px;
+  --shadow-soft: 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-soft-lg: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+@layer base {
+  body {
+    @apply bg-background text-text-primary font-sans antialiased;
+    background-color: var(--background);
+    color: var(--text-primary);
+  }
+}
+
+/* Subtle focus ring for accessibility */
+@layer utilities {
+  .focus-ring {
+    @apply outline-none ring-2 ring-accent-primary/50 ring-offset-2 ring-offset-background;
+  }
+}

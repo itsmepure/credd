@@ -1,0 +1,280 @@
+// Credd AI — Core financial schema
+// PostgreSQL + Prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums (values aligned with shared/API where used)
+// ---------------------------------------------------------------------------
+
+enum AgentStatus {
+  active
+  inactive
+  suspended
+  pending
+}
+
+enum AccountStatus {
+  active
+  frozen
+  closed
+}
+
+enum CardStatus {
+  active
+  frozen
+  terminated
+}
+
+enum PolicyType {
+  SPEND_LIMIT
+  MERCHANT_ALLOWLIST
+  MERCHANT_BLOCKLIST
+  APPROVAL_REQUIRED
+  TIME_WINDOW
+}
+
+enum PolicyStatus {
+  active
+  disabled
+}
+
+enum PolicyTargetType {
+  AGENT
+  ACCOUNT
+  CARD
+}
+
+enum TransactionDirection {
+  DEBIT
+  CREDIT
+}
+
+enum TransactionStatus {
+  attempted
+  pending
+  approved
+  declined
+  settled
+  reversed
+}
+
+enum TransactionDecision {
+  ALLOW
+  DENY
+  REVIEW
+  NONE
+}
+
+enum ApprovalStatus {
+  NOT_REQUIRED
+  PENDING
+  APPROVED
+  DECLINED
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  EXPIRED
+}
+
+enum AuditLogAction {
+  AGENT_CREATED
+  AGENT_UPDATED
+  ACCOUNT_CREATED
+  ACCOUNT_STATUS_CHANGED
+  CARD_CREATED
+  CARD_STATUS_CHANGED
+  CARD_SPENDING_TOGGLED
+  POLICY_CREATED
+  POLICY_UPDATED
+  POLICY_STATUS_CHANGED
+  POLICY_ASSIGNED
+  TRANSACTION_ATTEMPTED
+  TRANSACTION_APPROVED
+  TRANSACTION_DECLINED
+  APPROVAL_REQUESTED
+  APPROVAL_APPROVED
+  APPROVAL_DECLINED
+  APPROVAL_DECIDED
+}
+
+// ---------------------------------------------------------------------------
+// Models
+// ---------------------------------------------------------------------------
+
+model Agent {
+  id           String    @id @default(uuid())
+  name         String
+  status       AgentStatus @default(pending)
+  externalRef  String?   @unique
+  description  String?
+  metadataJson Json?     @map("metadata_json")
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  accounts Account[]
+  cards   Card[]
+  transactions Transaction[]
+
+  @@index([externalRef])
+}
+
+model Account {
+  id                  String        @id @default(uuid())
+  agentId             String        @map("agent_id")
+  name                String
+  accountRef          String?       @unique @map("account_ref")
+  currency            String        @default("USD")
+  status              AccountStatus @default(active)
+  balanceMinor        Int           @default(0) @map("balance_minor")
+  availableBalanceMinor Int         @default(0) @map("available_balance_minor")
+  metadataJson        Json?        @map("metadata_json")
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  agent   Agent     @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  cards   Card[]
+  transactions Transaction[]
+
+  @@index([agentId])
+}
+
+model Card {
+  id             String     @id @default(uuid())
+  agentId        String     @map("agent_id")
+  accountId      String     @map("account_id")
+  cardRef        String?    @unique @map("card_ref")
+  last4          String?
+  brand          String?
+  network        String?
+  status         CardStatus @default(active)
+  spendingEnabled Boolean   @default(true) @map("spending_enabled")
+  metadataJson   Json?      @map("metadata_json")
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  agent   Agent   @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([agentId])
+  @@index([accountId])
+}
+
+model Merchant {
+  id           String   @id @default(uuid())
+  name         String
+  merchantRef  String?  @unique @map("merchant_ref")
+  mcc          String?
+  countryCode  String?  @map("country_code")
+  metadataJson Json?    @map("metadata_json")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  transactions Transaction[]
+}
+
+model Policy {
+  id          String       @id @default(uuid())
+  name        String
+  type        PolicyType
+  status      PolicyStatus @default(active)
+  description String?
+  configJson  Json         @map("config_json")
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  assignments PolicyAssignment[]
+}
+
+model PolicyAssignment {
+  id         String           @id @default(uuid())
+  policyId   String           @map("policy_id")
+  targetType PolicyTargetType @map("target_type")
+  targetId   String           @map("target_id")
+  priority   Int              @default(0)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  policy Policy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+
+  @@index([policyId])
+  @@index([targetType, targetId])
+}
+
+model Transaction {
+  id              String              @id @default(uuid())
+  agentId         String              @map("agent_id")
+  accountId       String              @map("account_id")
+  cardId          String?             @map("card_id")
+  merchantId      String?             @map("merchant_id")
+  transactionRef  String?             @unique @map("transaction_ref")
+  direction       TransactionDirection
+  amountMinor     Int                 @map("amount_minor")
+  currency        String              @default("USD")
+  status          TransactionStatus    @default(attempted)
+  decision        TransactionDecision  @default(NONE)
+  approvalStatus  ApprovalStatus      @default(NOT_REQUIRED) @map("approval_status")
+  requestedAt     DateTime            @default(now()) @map("requested_at")
+  processedAt     DateTime?           @map("processed_at")
+  settledAt       DateTime?           @map("settled_at")
+  declinedReason  String?             @map("declined_reason")
+  metadataJson    Json?               @map("metadata_json")
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  agent    Agent    @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  account  Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  card     Card?    @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  merchant Merchant? @relation(fields: [merchantId], references: [id], onDelete: SetNull)
+  approvalRequest ApprovalRequest?
+
+  @@index([agentId])
+  @@index([accountId])
+  @@index([cardId])
+  @@index([merchantId])
+  @@index([status])
+  @@index([approvalStatus])
+}
+
+model ApprovalRequest {
+  id              String                 @id @default(uuid())
+  transactionId   String                 @unique @map("transaction_id")
+  status          ApprovalRequestStatus  @default(PENDING)
+  requestedByType String                 @map("requested_by_type")
+  requestedReason String?               @map("requested_reason")
+  reviewerId      String?               @map("reviewer_id")
+  reviewedAt      DateTime?             @map("reviewed_at")
+  decisionReason  String?               @map("decision_reason")
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+
+  @@index([transactionId])
+}
+
+model AuditLog {
+  id         String        @id @default(uuid())
+  entityType String        @map("entity_type")
+  entityId   String        @map("entity_id")
+  action     AuditLogAction
+  actorType  String        @map("actor_type")
+  actorId    String?       @map("actor_id")
+  traceId    String?       @map("trace_id")
+  payloadJson Json?        @map("payload_json")
+  createdAt  DateTime      @default(now()) @map("created_at")
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}

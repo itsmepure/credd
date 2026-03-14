@@ -1,0 +1,34 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: credd-postgres
+    environment:
+      POSTGRES_USER: credd
+      POSTGRES_PASSWORD: credd
+      POSTGRES_DB: credd
+    ports:
+      - "5432:5432"
+    volumes:
+      - credd_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U credd -d credd"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: credd-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - credd_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  credd_postgres_data:
+  credd_redis_data:
